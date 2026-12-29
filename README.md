@@ -11,9 +11,9 @@
 | [agentic-research](skills/agentic-research/SKILL.md) | 工程与技术选型深度调研：取证、对比、形成落地报告。 |
 | [home-sweet-home](skills/home-sweet-home/SKILL.md) | 将户型与装修方案做成可交互的 Three.js 室内 3D 网页，可选 Blender 管线。 |
 | [html2surge](skills/html2surge/SKILL.md) | 将静态 HTML 文件或目录部署到 Surge，返回公开分享链接。 |
-| [netlify-deploy](skills/netlify-deploy/SKILL.md) | 将静态页面或已构建产物部署到 Netlify。 |
+| [netlify-deploy](skills/netlify-deploy/SKILL.md) | 将静态页面或产物目录部署到 Netlify，带幂等建站、严格校验与国内 DNS 旁证。 |
 | [pulse](skills/pulse/SKILL.md) | 聚合产品、开源趋势、新闻、播客与天气，生成科技简报。 |
-| [roadtrip](skills/roadtrip/SKILL.md) | 调研自驾路线、预算和真实旅行体验，制作交互旅行攻略。 |
+| [roadtrip](skills/roadtrip/SKILL.md) | 调研自驾、徒步、公共交通等旅行路线、最新通告与预算，生成交互 HTML 旅行图志。 |
 | [vercel-deploy](skills/vercel-deploy/SKILL.md) | 将静态页面或已构建产物部署到 Vercel。 |
 | [Capybara](skills/capybara/SKILL.md) | 卡卡与皮皮拟人化卡皮巴拉 IP：角色、性格、画风、背景、资源生成与属性配置。 |
 
@@ -41,7 +41,7 @@ Capybara 的角色设定集中在 [IP 配置](skills/capybara/assets/ip-config.j
 
 新增的 7 个 Skill 来自作者本地 Mira 迁移版本。本仓保留其工作方法和资源结构；公开版本不携带账户凭证，本地已安装版本不受影响。
 
-- `vercel-deploy` 需要环境变量 `VERCEL_TOKEN`；`netlify-deploy` 需要 `NETLIFY_AUTH_TOKEN`。缺少凭证时脚本立即退出，不安装 CLI 或发起部署。两者需要 Bash、Node/npm；Netlify 还使用 Python 3 与 curl。
+- `vercel-deploy` 需要环境变量 `VERCEL_TOKEN`；`netlify-deploy` 优先读取 `NETLIFY_AUTH_TOKEN`，也支持复用本机已登录的 `netlify` CLI 会话。两者缺少凭证时均立即退出，不安装 CLI 或发起部署；需要 Bash、Node/npm，Netlify 还使用 Python 3 与 curl。
 - `pulse` 使用 `uv run scripts/prefetch.py` 自动读取脚本声明的 Python 依赖。天气需要 `QWEATHER_API_BASE`（账户 API Host，包含 `https://`）和 `QWEATHER_API_KEY`；缺少配置只影响天气分片。`GITHUB_OAUTH_TOKEN` 为可选配置。
 - `html2surge` 使用 Node/npm 与 Python 3；已有账户凭证来自本机 `~/.netrc`，账户注册行为见其 Skill 和脚本。
 - `roadtrip` 的社交检索依赖可选的 Sensight，缺少时按参考文件改用其他信源；图片生成与网页设计由宿主已配置能力提供。资源构建依赖见各脚本。

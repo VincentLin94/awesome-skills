@@ -16,6 +16,10 @@ per route in parallel (see "Parallelizing" at the bottom).
    cross-check hard numbers (prices, opening dates, road closures). Treat the
    first page as ads until proven otherwise; open the actual source page, never
    trust the snippet.
+4. **Official & recent policy notices (mandatory cross-check)** — always verify
+   current-year scenic-area/park announcements for entry reservation caps, road
+   openings or closures, vehicle restrictions, and forbidden/undeveloped zones.
+   Never rely on older travel blogs for access rules.
 
 Rule of thumb: if a "fact" appears only in web-search marketing copy and nowhere
 in social/forum posts, flag it as soft, don't headline it.
@@ -72,11 +76,13 @@ A multi-platform query sometimes returns empty. The helper walks this ladder
 automatically and stops at the first rung that yields content:
 
 1. All requested platforms, full query.
-2. Single richest platform (小红书) + a simplified query (destination + intent).
-3. 小红书 with the time window dropped.
+2. Single richest platform (小红书) + simplified 4-token query (destination + intent).
+3. Single richest platform (小红书) + core 2-token query (destination + primary topic).
 
-If all rungs come back empty, it tells you to fall back to non-social sources for
-that route, and notes the gap.
+Duplicate rungs are skipped automatically. If Sensight is not installed (exit 3) or
+all rungs come back empty, fall back to forums/public news/official notices and
+attribute quotes honestly to the real source actually read (never fabricate 小红书
+attribution).
 
 ### Saving and parsing results
 
@@ -95,7 +101,7 @@ Extract per route: highlights, complaints/避坑, self-drive notes, any prices, 
 For every route, the research must yield:
 
 - [ ] **Experience signal** — what travelers love / warn about (+1–3 attributed quotes)
-- [ ] **Self-drive** — distance, vehicle, road difficulty, 左舵/右舵, parking/fuel/charging, permits
+- [ ] **Mode-matched logistics** — self-drive details (for `self-drive`/`hybrid`) OR intercity/shuttle connections, elevation, open/forbidden zones, reservation caps & retreat rules (for `trekking`/`public-transit`/`hybrid`)
 - [ ] **Cost lines** — airfare, rental, fuel, lodging, tickets, visa/insurance → all-travelers total
 - [ ] **Budget verdict** — 达成 / 偏紧 / 超预算, with a concrete cost-cut lever
 - [ ] **Day skeleton** — ordered stops, one-line "why" each (feeds the day-cards)

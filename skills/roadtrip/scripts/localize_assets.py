@@ -42,6 +42,7 @@ EXIT CODES
 import argparse
 import base64
 import hashlib
+from html.parser import HTMLParser
 import mimetypes
 import os
 import re
@@ -61,9 +62,46 @@ FORBIDDEN_RE = re.compile("|".join(FORBIDDEN_PATTERNS), re.I)
 
 # URL occurrences that are page-loaded ASSETS (these we localize/audit).
 # img src=, url(...) in CSS, <link href=, <script src=.
-ASSET_URL_RE = re.compile(
-    r"""(?:src\s*=\s*|href\s*=\s*|url\s*\(\s*)['"]?(https?://[^"')\s]+)""", re.I
-)
+CSS_URL_RE = re.compile(r"""url\s*\(\s*['"]?(https?://[^"')\s]+)['"]?\s*\)""", re.I)
+ASSET_LINK_RELS = {"stylesheet", "preload", "icon", "shortcut", "apple-touch-icon", "modulepreload"}
+
+
+class _AssetURLParser(HTMLParser):
+    """Collect only page-loaded asset URLs; strictly ignore <a href> navigation links."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.urls = []
+        self._in_style = False
+
+    def _add(self, u):
+        if u and re.match(r'^https?://', u, re.I):
+            self.urls.append(u)
+
+    def handle_starttag(self, tag, attrs):
+        t = tag.lower()
+        attr_map = {k.lower(): (v or "").strip() for k, v in attrs}
+        if t in ("img", "script", "source", "audio", "video", "iframe"):
+            self._add(attr_map.get("src", ""))
+            if t == "video":
+                self._add(attr_map.get("poster", ""))
+        elif t == "link":
+            rels = set(attr_map.get("rel", "").lower().split())
+            if rels & ASSET_LINK_RELS:
+                self._add(attr_map.get("href", ""))
+        if "style" in attr_map:
+            for m in CSS_URL_RE.finditer(attr_map["style"]):
+                self._add(m.group(1))
+        if t == "style":
+            self._in_style = True
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "style":
+            self._in_style = False
+
+    def handle_data(self, data):
+        if self._in_style:
+            for m in CSS_URL_RE.finditer(data):
+                self._add(m.group(1))
 
 
 def log(m):
@@ -88,9 +126,11 @@ def ext_for(url, content_type):
 
 def collect_asset_urls(html):
     """Return unique remote URLs the page loads as assets (deduped, in order)."""
+    parser = _AssetURLParser()
+    parser.feed(html)
+    parser.close()
     seen, out = set(), []
-    for m in ASSET_URL_RE.finditer(html):
-        u = m.group(1)
+    for u in parser.urls:
         if u not in seen:
             seen.add(u)
             out.append(u)
@@ -112,6 +152,7 @@ def localize(html_path, inline):
         os.makedirs(assets_dir, exist_ok=True)
 
     replaced = 0
+    replacements = []
     for url in urls:
         try:
             data, ctype = fetch(url)
@@ -127,9 +168,13 @@ def localize(html_path, inline):
             with open(os.path.join(assets_dir, name), "wb") as g:
                 g.write(data)
             repl = f"assets/{name}"
-        html = html.replace(url, repl)
+        replacements.append((url, repl))
         replaced += 1
         log(f"[ok] localized {url[:70]}... -> {repl[:48]}")
+
+    # Replace longest URLs first so a shorter prefix never corrupts a longer URL.
+    for url, repl in sorted(replacements, key=lambda kv: len(kv[0]), reverse=True):
+        html = html.replace(url, repl)
 
     with open(html_path, "w", encoding="utf-8") as f:
         f.write(html)
