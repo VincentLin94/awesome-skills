@@ -30,8 +30,9 @@ WHAT IT DOES (default mode)
                  ~25-34% smaller than JPEG at equal quality and cuts total image bytes
                  roughly in half here, with no visible loss. Rewrites the asset refs in
                  data.js and index.html from .jpeg/.jpg to .webp. Idempotent: assets
-                 already in WebP are left alone. (Skipped gracefully if Pillow is
-                 missing — then refs are not rewritten either.)
+                 already in WebP are left alone. Uses Pillow when installed, falling
+                 back to ImageMagick (`magick`) or `cwebp` if available; skips cleanly
+                 if none is installed.
   2. VERIFY    — confirm every referenced asset exists on disk (exit 5 if not) and that
                  NO forbidden/expiring/region-locked URL appears anywhere (exit 4).
                  Local assets/<name> refs are EXPECTED here, not flagged — they are the
@@ -40,7 +41,8 @@ WHAT IT DOES (default mode)
                  lazy-loaded, or if a day-header image is duplicated across days.
 
   The deploy artifact in default mode is the WORKING DIRECTORY itself. Deploy the whole
-  directory (e.g. surge deploys the folder) so assets/ travels with index.html.
+  directory (e.g. via netlify-deploy or any static directory host) so assets/ travels
+  with index.html.
 
 --inline MODE (opt-in, single-file fallback)
   Some hand-offs need literally one HTML file. With --inline the script additionally
@@ -49,9 +51,9 @@ WHAT IT DOES (default mode)
   the slow-first-paint path; use only when a single file is truly required.
 
 WHY THE REGEX MATTERS
-  Asset filenames contain digits (canada_d1.webp, norway_food5.webp). An earlier build
-  used [a-z_]+ and silently skipped every numbered file. The asset pattern here is
-  [a-z0-9_]+ on purpose.
+  Asset paths may contain digits, hyphens, dots, or subdirectories (e.g.
+  yubeng-d1.webp, assets/fonts/serif.woff2). Matching [a-zA-Z0-9._/-]+ avoids silently
+  skipping hyphenated or nested files.
 
 USAGE
   python3 build_standalone.py <work_dir>             # optimize + verify the directory
@@ -70,19 +72,22 @@ import base64
 import glob
 import os
 import re
+import shutil
+import subprocess
 import sys
 
-ASSET_RE = re.compile(r'assets/[a-z0-9_]+\.(?:jpe?g|png|webp|gif|svg)', re.I)
+ASSET_RE = re.compile(r'assets/[a-zA-Z0-9._/-]+\.(?:jpe?g|png|webp|gif|svg|woff2?)', re.I)
 FORBIDDEN_RE = re.compile(
     r'x-orig-expires|x-orig-sign|-img-sign-|lk3s=|[?&]Expires=|[?&]Signature=|'
     r'X-Amz-|byteintl\.net|bytedance\.net|fonts\.googleapis\.com|fonts\.gstatic\.com',
     re.I,
 )
-# day-header images are named <route>_d<n>.<ext>; used for the dup check.
-DAY_IMG_RE = re.compile(r'assets/([a-z0-9]+)_d(\d+)\.(?:jpe?g|png|webp)', re.I)
+# day-header images are named <route>_d<n>.<ext> (or <route>-d<n>.<ext>); used for dup check.
+DAY_IMG_RE = re.compile(r'assets/[a-zA-Z0-9._/-]*[_-]d(\d+)\.(?:jpe?g|png|webp)', re.I)
 
 MIME = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
-        '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml'}
+        '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml',
+        '.woff': 'font/woff', '.woff2': 'font/woff2'}
 
 
 def log(m):
@@ -95,40 +100,67 @@ def optimize_to_webp(assets_dir, files_to_rewrite):
 
     Returns the count of converted images. Idempotent — if there are no jpegs (already
     WebP, or none), it is a no-op. Gracefully skips (no conversion, no rewrite) if
-    Pillow is unavailable, so the build still proceeds with whatever assets exist.
+    no image converter (Pillow / magick / cwebp) is available.
     """
-    try:
-        from PIL import Image
-    except ImportError:
-        log('[optimize] Pillow not installed — skipping WebP conversion. '
-            '(pip install --user --break-system-packages Pillow to enable.)')
+    if not os.path.isdir(assets_dir):
         return 0
     jpegs = sorted(glob.glob(os.path.join(assets_dir, '*.jpeg')) +
                    glob.glob(os.path.join(assets_dir, '*.jpg')))
     if not jpegs:
         return 0
+
+    backend = None
+    pil_image = None
+    try:
+        from PIL import Image
+        pil_image = Image
+        backend = 'pillow'
+    except ImportError:
+        if shutil.which('magick'):
+            backend = 'magick'
+        elif shutil.which('cwebp'):
+            backend = 'cwebp'
+
+    if not backend:
+        log('[optimize] Pillow / magick / cwebp not available — skipping WebP conversion. '
+            '(Install Pillow or ImageMagick to enable automatic optimization.)')
+        return 0
+
     before = sum(os.path.getsize(f) for f in jpegs)
     mapping = {}  # old relative ref fragment -> new (basename level)
     for f in jpegs:
         base = os.path.basename(f)
         is_food = 'food' in base.lower()
         maxw, q = (480, 72) if is_food else (1080, 78)
+        stem = os.path.splitext(base)[0]
+        out_webp = os.path.join(assets_dir, stem + '.webp')
         try:
-            im = Image.open(f).convert('RGB')
-            w, h = im.size
-            if w > maxw:
-                im = im.resize((maxw, round(h * maxw / w)), Image.LANCZOS)
-            stem = os.path.splitext(base)[0]
-            im.save(os.path.join(assets_dir, stem + '.webp'), 'WEBP',
-                    quality=q, method=6)
+            if backend == 'pillow':
+                im = pil_image.open(f).convert('RGB')
+                w, h = im.size
+                if w > maxw:
+                    im = im.resize((maxw, round(h * maxw / w)), pil_image.LANCZOS)
+                im.save(out_webp, 'WEBP', quality=q, method=6)
+            elif backend == 'magick':
+                subprocess.run(
+                    ['magick', f, '-resize', f'{maxw}x>', '-quality', str(q), out_webp],
+                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+                )
+            elif backend == 'cwebp':
+                subprocess.run(
+                    ['cwebp', '-q', str(q), '-resize', str(maxw), '0', f, '-o', out_webp],
+                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+                )
             mapping[base] = stem + '.webp'
             os.remove(f)
         except Exception as e:  # noqa: BLE001
             log(f'[optimize] skip {base}: {e}')
+    if not mapping:
+        return 0
     after = sum(os.path.getsize(os.path.join(assets_dir, v))
                 for v in mapping.values())
     pct = (100 * after // before) if before else 100
-    log(f'[optimize] {len(mapping)} img(s) -> WebP  {before // 1024}KB -> '
+    log(f'[optimize/{backend}] {len(mapping)} img(s) -> WebP  {before // 1024}KB -> '
         f'{after // 1024}KB ({pct}%)')
 
     # rewrite refs in data.js / index.html: assets/<stem>.jpeg|jpg -> assets/<stem>.webp
@@ -163,13 +195,19 @@ def check_day_image_dups(all_refs):
             'unique): ' + ', '.join(sorted(set(dups))))
 
 
-def check_perf_markup(html):
+def check_perf_markup(html, refs):
     """Warn (non-fatal) if the page is missing the load-speed affordances that keep
     LCP low: a preloaded hero (the LCP image) and lazy-loaded below-the-fold images."""
-    if 'rel="preload"' not in html and "rel='preload'" not in html:
+    has_hero = any(os.path.basename(r).lower().startswith('hero.') for r in refs)
+    has_other_imgs = any(
+        not os.path.basename(r).lower().startswith('hero.')
+        and os.path.splitext(r)[1].lower() in ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.svg')
+        for r in refs
+    )
+    if has_hero and 'rel="preload"' not in html and "rel='preload'" not in html:
         log('[warn] no <link rel="preload" as="image"> for the hero — the LCP image '
             'will load late. Preload the hero with fetchpriority="high".')
-    if 'loading="lazy"' not in html and "loading='lazy'" not in html:
+    if has_other_imgs and 'loading="lazy"' not in html and "loading='lazy'" not in html:
         log('[warn] no loading="lazy" found — below-the-fold images will all load up '
             'front and slow first paint. Lazy-load day/food/modal images.')
 
@@ -222,7 +260,7 @@ def main():
             log(f'   ✗ {m}')
         sys.exit(5)
     check_day_image_dups(all_refs)
-    check_perf_markup(html)
+    check_perf_markup(html, refs)
 
     # forbidden/expiring URL check applies in BOTH modes (a remote/expiring URL is a
     # broken deliverable whether or not we inline). Local assets/ refs are fine.

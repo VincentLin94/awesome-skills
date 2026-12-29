@@ -101,12 +101,15 @@
       "name": "netlify-deploy",
       "path": "skills/netlify-deploy",
       "author": "VincentLin94",
-      "description": "将静态 HTML、单页应用或已构建前端产物部署到 Netlify，返回公开链接；用于部署、上线和分享页面，凭证由 NETLIFY_AUTH_TOKEN 提供。",
+      "description": "将静态 HTML、单页应用或已构建前端目录部署到 Netlify，返回国内通常可直连的公开链接；支持 NETLIFY_AUTH_TOKEN 或本机 netlify CLI 登录态，带 API 幂等建站、严格失败校验与可选国内 DNS 旁证。",
       "tags": ["deployment", "static-site", "netlify"],
-      "version": "1.0.0",
+      "version": "1.1.0",
       "created_at": "2026-11-20",
-      "updated_at": "2026-11-20",
-      "changelog": [{"version": "1.0.0", "date": "2026-11-20", "changes": "首次同步作者本地 Mira 迁移版本；公开副本移除内置 Token，改读 NETLIFY_AUTH_TOKEN，缺少配置时提前退出，并对齐使用说明。"}]
+      "updated_at": "2026-12-29",
+      "changelog": [
+        {"version": "1.0.0", "date": "2026-11-20", "changes": "首次同步作者本地 Mira 迁移版本；公开副本移除内置 Token，改读 NETLIFY_AUTH_TOKEN，缺少配置时提前退出，并对齐使用说明。"},
+        {"version": "1.1.0", "date": "2026-12-29", "changes": "修复部署失败仍误报 DEPLOY_OK、单文件/中文目录默认站点名错乱与全局 npmrc 污染；改用 Netlify REST API 与 --json 解析，支持复用本机 CLI 登录态、补齐冷启动凭证指引并集成 --verify-cn 国内 DNS 旁证。"}
+      ]
     },
     {
       "name": "pulse",
@@ -123,12 +126,15 @@
       "name": "roadtrip",
       "path": "skills/roadtrip",
       "author": "VincentLin94",
-      "description": "调研租车自驾路线、真实旅行体验、驾驶条件与预算，制作交互 HTML 旅行攻略；用于旅行规划、路线对比和单路线细化。",
-      "tags": ["travel", "roadtrip", "research", "interactive-map"],
-      "version": "1.0.0",
+      "description": "调研自驾、徒步、公共交通或混合出行路线、最新官方通告、真实旅行体验与预算，基于内置渲染引擎产出可分享的交互 HTML 旅行图志；用于旅行规划、路线对比和单路线细化。",
+      "tags": ["travel", "roadtrip", "trekking", "research", "interactive-map"],
+      "version": "1.1.0",
       "created_at": "2026-11-20",
-      "updated_at": "2026-11-20",
-      "changelog": [{"version": "1.0.0", "date": "2026-11-20", "changes": "首次原样同步作者本地 Mira 迁移版本，保留交互攻略规范、信源研究与资源构建脚本。"}]
+      "updated_at": "2026-12-29",
+      "changelog": [
+        {"version": "1.0.0", "date": "2026-11-20", "changes": "首次原样同步作者本地 Mira 迁移版本，保留交互攻略规范、信源研究与资源构建脚本。"},
+        {"version": "1.1.0", "date": "2026-12-29", "changes": "出行模式解耦为 self-drive/trekking/public-transit/hybrid 并补充官方通告核查；新增内置基准渲染引擎 assets/engine/index.html（消除滚动空白与灰环问题，支持无生图工具时的诚实图文降级）；修复 build_standalone.py 正则漏检与压缩回退、localize_assets.py 误伤正文外链及 sensight_fetch.py 重复降级；对接 netlify-deploy 整目录交付。"}
+      ]
     },
     {
       "name": "vercel-deploy",

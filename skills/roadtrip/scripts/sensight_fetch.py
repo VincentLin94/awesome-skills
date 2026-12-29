@@ -57,6 +57,10 @@ def find_sensight_dir(explicit):
     # Common install roots across harnesses; globbed, not assumed.
     home = os.path.expanduser("~")
     patterns = [
+        os.path.join(home, ".agents", "skills", "sensight"),
+        os.path.join(home, ".agents", "skills", "*", "sensight"),
+        os.path.join(home, ".codex", "skills", "sensight"),
+        os.path.join(home, ".codex", "skills", "*", "sensight"),
         os.path.join(home, ".claude", "skills", "*", "sensight"),
         os.path.join(home, ".claude", "skills", "sensight"),
         "/data/plugins/*/skills/sensight",
@@ -179,15 +183,22 @@ def main():
 
     authed = False
 
-    # Degradation ladder: each rung is (platforms, query, note).
+    # Degradation ladder: each rung is distinct (platforms, query, note).
     primary = args.query
-    # A simplified query keeps destination + intent, drops long keyword chains.
-    simple = " ".join(args.query.split()[:4]) if len(args.query.split()) > 4 else args.query
-    ladder = [
+    tokens = args.query.split()
+    simple = " ".join(tokens[:4]) if len(tokens) > 4 else primary
+    core = " ".join(tokens[:2]) if len(tokens) > 2 else simple
+    raw_ladder = [
         (args.platforms, primary, "all requested platforms"),
         ([2], simple, "single platform 小红书 + simplified query"),
-        ([2], simple, "小红书, time window dropped (default recent)"),
+        ([2], core, "single platform 小红书 + core destination query"),
     ]
+    ladder, seen_rungs = [], set()
+    for platforms, q, note in raw_ladder:
+        key = (tuple(platforms or []), q)
+        if key not in seen_rungs:
+            seen_rungs.add(key)
+            ladder.append((platforms, q, note))
 
     best = None
     for platforms, q, note in ladder:

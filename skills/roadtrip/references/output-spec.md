@@ -135,25 +135,45 @@ asks for a revision, it's almost always a data.js edit.
 
 ### `data.js` field contract
 
+Copy `assets/engine/index.html` into `<work_dir>/index.html` and author `<work_dir>/data.js`
+against this contract (all optional sections auto-hide cleanly when omitted):
+
 ```js
-var TRIP = { meta:{ days, routes, budget, mode } };  // hero stats
+var TRIP = {
+  title, subtitle, premise,
+  hero: "assets/hero.webp",                                // OPTIONAL; omit if no authentic/generated hero image
+  meta: { days, routes, travelers, budget, mode },         // hero stats (mode: 自驾 / 徒步 / 公共交通 / 混合)
+  sources: [{ label, url }],                               // footer citation links
+  dateNote: "2026-10"
+};
 var ROUTES = [{
-  id, hemi:"north"|"south", flag, name, sub, poetic, hero:"assets/hero.webp",
-  verdict:"go"|"warn"|"stop", verdictText, budgetTotal, budgetNote,
-  mapImage:"assets/roadmap.webp",                         // → hand-drawn full-route map (§roadmap) — PREFIXED with assets/
-  mapCaption,                                             // OPTIONAL, substance-only (season window / why this direction); NEVER describe the image
-  drive:{ dist, car, diff, side, fuel, permit },          // → drive card (C)
-  ring:[{ label, amt, pct, color }], centerTotal, centerSub,  // → 预算 donut
-  persp:{ culture, food },                                 // 人文 / 美食 intro copy
-  foods:[{ file:"assets/<route>_food1.webp", name, desc }, ...],  // 美食 dishes — file PREFIXED with assets/
-  quotes:[{ t, s }],                                       // attributed social quotes
-  cutLever,                                                // budget cost-cut advice
-  days:[{                                                  // → swipeable day-cards (A)
-    label, title, leg, road, dist, time, why,
-    img:"assets/<route>_d1.webp",                          // UNIQUE per-day header — PREFIXED with assets/
-    spots:[{ name, origin, value, reviews, tips }]         // → field-note modals (A2)
+  id, rank, hemi: "north"|"south", flag, kicker, name, sub, poetic,
+  hero: "assets/hero.webp",                                // OPTIONAL
+  verdict: "go"|"warn"|"stop", verdictShort, verdictText,
+  chainLabel: "逐日动线",
+  mapImage: "assets/roadmap.svg",                          // .webp or .svg hand-drawn full-route map — PREFIXED with assets/
+  mapTitle, mapCaption,                                    // OPTIONAL, substance-only; NEVER describe the image
+  factEyebrow, factHeadline, factLead,                     // OPTIONAL 实况核查 / 辟谣区
+  factChecks: [{ title, tag, tone, surface, detail }],     // OPTIONAL
+  risks: [{ title, level, tone, text }],                   // OPTIONAL 风险边界卡片
+  drive: { dist, car, diff, side, fuel, permit },          // INCLUDE ONLY for self-drive / hybrid; OMIT for pure trekking/transit
+  transit: { title, items: [{ label, value, note }] },     // INCLUDE for trekking / public-transit / hybrid
+  legs: [{ title, meta, detail, risk }],                   // OPTIONAL per-leg breakdown
+  ring: [{ label, amt, pct, color }], centerTotal, centerSub,
+  budgetTotal, budgetNote,
+  budgetItems: [{ cat, formula, amt, note, total }],       // OPTIONAL detailed line-item table
+  cutLever,
+  persp: { cultureTitle, culture, cultureImg, foodTitle, food },
+  foods: [{ file, name, where, price, desc }],             // file OPTIONAL (omit when no authentic/generated photo; prefix with assets/ when present)
+  quotes: [{ t, s }],
+  prep: [{ title, tone, items: [] }],                      // OPTIONAL 行前硬清单与安全底线
+  days: [{
+    label, shortLabel, title, elev, leg, road, dist, time, why,
+    img: "assets/<route>_d1.webp",                         // OPTIONAL; if present MUST be unique per day & PREFIXED with assets/
+    spots: [{ name, img, origin, value, reviews, tips, sourceUrl }]
   }]
 }];
+// var FINAL_VERDICT = { title, lead, items: [{ rank, name, verdict, budget, reason }] };  // MULTI-ROUTE ONLY
 ```
 
 **Store every image path WITH the `assets/` prefix already in data.js** (both
@@ -164,9 +184,11 @@ optimize, and (in `--inline` mode) inline them, so a bare filename is invisible 
 it and the image 404s. (This was a real bug: every dish photo broke because foods
 stored bare names.) Keep the prefix in the data and the template just echoes it.
 
-You may author images as `.jpeg` (nanodraw output) — the build converts them to
-`.webp` and rewrites these refs for you (see below). Either extension is fine in the
-authored data.js; after a build the refs will read `.webp`.
+If you author raster images as `.jpeg`/`.jpg`, `build_standalone.py` converts them
+to `.webp` (via Pillow, ImageMagick `magick`, or `cwebp`) and rewrites refs for you.
+If you include `assets/hero.webp`, add a static
+`<link rel="preload" as="image" href="assets/hero.webp" fetchpriority="high">`
+in `<head>` of `<work_dir>/index.html`.
 
 ### Load-speed markup the engine MUST carry
 
@@ -343,12 +365,16 @@ A detail page that merely re-prints the multi-plan card is a failure. Each axis
 below must carry **more researched substance** than the compare version — go back
 to Phase-2 sourcing for the gaps:
 
-- **交通 (getting there & around).** Concrete flight routing from 成都 (中转点、
-  参考票价区间、时长), arrival airport → 取车点 logistics, and intra-route transfers.
-  Name the realistic booking window behind the fare estimate.
-- **驾驶路线 (driving).** Per-leg detail beyond the day-card summary: 总里程、
-  每段 distance/drive-time、路况与坡度/弯道、左舵右舵、限速与测速、加油/充电点、
-  冬季/秋季路况风险 (封路、结冰、极光夜驾), 停车与过路费. A drive card per leg, not one.
+- **交通 (getting there & around).** Concrete flight/rail routing from the
+  traveler's stated origin (中转点、参考票价区间、时长), arrival hub → local
+  pickup/shuttle transfers, and intra-route transit. Name the realistic booking
+  window behind the fare estimate.
+- **交通实操 (mode-matched).**
+  - For `self-drive` / `hybrid`: per-leg distance/drive-time, 路况与坡度/弯道,
+    左舵/右舵, 限速, 加油/充电, 季节封路/结冰风险, 停车与过路费.
+  - For `trekking` / `public-transit`: shuttle/bus timetables & fares, trailhead
+    transfers, elevation profile, current open/closed or forbidden zones, daily
+    reservation caps, and bailout/retreat alternatives.
 - **景区环境 (scenic-area environment).** For each 景点: 地貌与季节景观 (秋色/雪线/
   极光概率), 最佳时段与光线, 步道难度与体力要求, 人流与避坑, 设施 (厕所/补给/信号).
   Expand the per-spot field-note modals (§A2) with this extra depth.
@@ -364,11 +390,10 @@ to Phase-2 sourcing for the gaps:
 ### Day cards stay single-day
 
 The swipeable deck (§A) is still **one card = one day, one step = one card**. The
-detail page typically carries the same 13 single-day cards, but each card's spots,
-field-note modals, and drive notes are richer. Day images remain unique per day
-(`<route>_d1.webp` … `<route>_dN.webp` after the build; author them as `.jpeg` and
-the build converts); regenerate or add images for any newly detailed spot rather
-than reusing one across days.
+detail page carries one card per day (`DAY 1` … `DAY N`), with richer spots,
+field-note modals, and mode-matched logistics. When day images are used, keep
+them unique per day (`<route>_d1.webp` … `<route>_dN.webp`); never duplicate one
+image across days.
 
 ### Workflow
 
@@ -408,12 +433,15 @@ unless the user explicitly asks.
 
 ### How to produce & wire it
 
-1. **Generate** via nanodraw — one map covering the full route (loop or
-   out-and-back), with the stops, direction, compass, and banner described above.
-2. **Localize** it into `assets/roadmap.jpeg` (the build converts to
-   `roadmap.webp`), exactly like every other asset — never embed the signed URL.
-3. **Store** the path as `mapImage:"assets/roadmap.webp"` on the route object (with
-   the `assets/` prefix already in `data.js`, per the field contract).
+1. **Generate or draw locally**:
+   - If a host image generator is available, generate one parchment hand-drawn
+     overview map and localize to `assets/roadmap.jpeg` (converted to
+     `assets/roadmap.webp` by build).
+   - If no image generator is available (or dense Chinese POI labels / open vs.
+     forbidden zones need crisp legibility), author a local warm-paper hand-drawn
+     SVG at `assets/roadmap.svg` — never fall back to a text list.
+2. **Store** the path as `mapImage:"assets/roadmap.webp"` or `"assets/roadmap.svg"`
+   on the route object (with the `assets/` prefix already in `data.js`).
 4. **Render** it framed, as an image `<figure>`, gated on `r.mapImage`. Optional
    `mapCaption` — but per Copy discipline it must carry substance (season window,
    why the loop runs this direction, a driving note) and must **never** describe the
@@ -460,8 +488,8 @@ region and the user slides left/right through them; this is the primary way the
 route is read.
 
 **One card = exactly ONE day, and one swipe/step = exactly one card.** Do NOT pack
-a multi-day range (`DAY 6–7`, `DAY 9–13`) into a single card — split a 13-day trip
-into 13 single-day cards (`DAY 1`, `DAY 2`, …). Each card is **full deck width**
+a multi-day range (`DAY 6–7`, `DAY 9–13`) into a single card — split an N-day trip
+into N single-day cards (`DAY 1`, `DAY 2`, …). Each card is **full deck width**
 (`flex:0 0 100%`) so only one day shows at a time and the card can never be
 truncated at the viewport edge — its rounded-corner form always stays intact. The
 deck snaps one whole card per gesture (`scroll-snap-stop:always`) and the prev/next
@@ -474,14 +502,11 @@ facts on the other) and stack to one column on narrow screens.
 Each `.daycard` is a self-contained, image-led card that fuses the routing facts
 for that **single day**:
 
-- **Destination scenery image** (generated via nanodraw, localized) —
-  the **unique** signature view of *that day's* destination in the right season.
-  Generate one image per single day; **never reuse the same image across days**.
-  Author them as `<route>_d<n>.jpeg` (e.g. `hokkaido_d1.jpeg` … `hokkaido_d13.jpeg`)
-  so the day index is explicit; the build converts them to `.webp` and verifies
-  there are no duplicate header images. Lazy-load them (`loading="lazy"`) so the
-  off-screen day-cards don't block first paint. Never leave an empty slot. (For a
-  13-day trip that means 13 unique day images per route.)
+- **Destination scenery image (when generator or verified photo is available)** —
+  unique signature view of *that day's* destination (`<route>_d<n>.jpeg` → `.webp`),
+  never reused across days. Load Day 1 eagerly and lazy-load Day 2+ (`loading="lazy"`).
+  If no authentic image can be generated or verified, omit `d.img` so the card
+  renders cleanly in single-column mode rather than using a mismatched stock photo.
 - **Day label + leg title** — the label is a SINGLE day (e.g. `DAY 1`, not
   `DAY 1–2`); the title is that day's destination (e.g. `札幌 → 洞爷`).
 - **Embedded routing facts** woven into the card body, not a separate table:
@@ -626,70 +651,40 @@ The cultural/human angle of the destination — history, people, festivals, desi
 the "why it feels the way it feels". A short image-led card; keep the Vincent
 voice (lyrical but honest).
 
-#### 美食 card — every dish carries a photo
+#### 美食 card — authentic dishes, zero fake photos
 
-The food card **enumerates the route's signature dishes** — aim for ~5 named
-dishes, not a vague sentence. **Each dish MUST show a photo.** A text-only food
-list is the failure mode we are eliminating, so model each dish as a small figure
-with image + name + one-line description, in a responsive grid:
+Enumerate ~4–6 signature local dishes (`name`, `where`, `price`, `desc`) in a
+responsive `.dish-grid`.
+- When an image generator is available (or a strictly verified local photo matches
+  the exact dish), set `"file": "assets/<route>_food<n>.jpeg"` (with `assets/`
+  prefix already in `data.js`).
+- When no generator or authentic photo is available, **omit `file`** so the engine
+  renders a clean typographic dish tile. Never attach a mismatched stock photo.
 
-```css
-.dish-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:.9rem}
-.dish img{width:100%;height:110px;object-fit:cover;border-radius:.5rem}
-.dish-name{font-weight:600} .dish-desc{font-size:.95rem;color:var(--ink-soft)}
-```
+#### 预算明细 card — always-visible SVG budget donut
 
-Generate one food image per dish via nanodraw and name them
-`<route>_food<n>.jpeg` (the build converts them to `.webp`). **Store the path in
-`data.js` with the `assets/` prefix already included** (e.g.
-`"file":"assets/hokkaido_food1.jpeg"`), and reference it in the template as
-`src="${f.file}"` with `loading="lazy"` — matching how day images are stored. (A
-past bug stored bare filenames and prefixed `assets/` only in the template, so the
-build's asset matcher never saw them and every dish photo 404'd. Keeping the full
-relative path *in the data* is what prevents that.) The build optimizes, verifies,
-and (in `--inline` mode) inlines these like any other asset.
+Render every `<circle>` segment with its real `stroke-dasharray` immediately on
+initial DOM render (as implemented in `assets/engine/index.html`). Do **not** leave
+the ring at `0 100` waiting for an `IntersectionObserver`, which produces a blank
+grey ring in full-page screenshots, fast scrolls, and PDF prints. Show the
+all-travelers total in the center, a legend with amounts/percentages, and an
+optional line-item table + cost-cut levers.
 
-#### 预算明细 card — the animated budget donut
+### C. Logistics card (mode-matched)
 
-An SVG ring whose segments are driven by a JSON array in `data-ring`
-(`[{label,pct,color}]`: airfare/rental/fuel/lodging/tickets/visa). Build segments
-in JS and animate `stroke-dasharray` on scroll-in via IntersectionObserver.
-Show the all-travelers total in the center and a legend with absolute amounts.
-
-```js
-function buildRing(svg){
-  const data=JSON.parse(svg.dataset.ring); let off=25; // start at top
-  data.forEach(seg=>{
-    const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
-    c.setAttribute('r',15.915); c.setAttribute('cx',21); c.setAttribute('cy',21);
-    c.setAttribute('fill','transparent'); c.setAttribute('stroke',seg.color); c.setAttribute('stroke-width',6);
-    c.setAttribute('stroke-dasharray','0 100'); c.setAttribute('stroke-dashoffset',off);
-    c.style.transition='stroke-dasharray 1.1s cubic-bezier(.16,1,.3,1)';
-    svg.appendChild(c);
-    requestAnimationFrame(()=>requestAnimationFrame(()=>c.setAttribute('stroke-dasharray',`${seg.pct} ${100-seg.pct}`)));
-    off-=seg.pct;
-  });
-}
-const ringObs=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){buildRing(e.target);ringObs.unobserve(e.target);}}),{threshold:.4});
-document.querySelectorAll('.ring[data-ring]').forEach(s=>ringObs.observe(s));
-```
-
-### C. Drive card (self-drive is first-class)
-
-A `.drivecard` with: total distance, suggested vehicle, road difficulty,
-左舵/右舵 reminder, parking/fuel/charging notes, permits/IDP. Never reduce
-self-drive to one sentence — the user always rents and drives.
+- `self-drive` / `hybrid`: render `.drivecard` (total distance, vehicle, road
+  difficulty, 左舵/右舵, parking/fuel/charging, permits/IDP) plus per-leg cards.
+- `trekking` / `public-transit` / `hybrid`: render `.transitcard` (intercity
+  flights/trains, local shuttles/buses, fares, booking windows) plus `factChecks`
+  and `risks` (open/closed zones, reservation caps, altitude/weather retreat rules).
 
 ### Plus, per route
 
-- **Feasibility ribbon** — `go` / `warn` / `stop` corner ribbon vs the budget.
-- **1–3 real social quotes**, attributed (小红书/微博/微信/Reddit). These are the
-  proof of authentic sourcing — don't paraphrase into marketing voice.
-- **A generated destination image** (nanodraw). No empty image slots, ever.
-- **Destination overview cluster** at the route's tail: the **three cards**
-  人文 (culture) · 美食 (food, every dish with a photo) · 预算明细 (the budget
-  donut) — see component B. No 风景 card here (scenery lives in the day-cards).
-  Use the **frontend-design** skill to lay the three out as one cohesive group.
+- **Feasibility badge** — `go` / `warn` / `stop` vs. the budget.
+- **1–3 real social/field quotes**, honestly attributed (小红书/微博/微信/Reddit/
+  public field reports — never invent social attribution when Sensight is absent).
+- **Destination overview cluster** at the route's tail: **人文 / 美食 / 预算明细**
+  (no redundant 风景 card).
 
 ### Route-top overview chain (keep it — it's easy to lose in a rewrite)
 
@@ -707,19 +702,18 @@ const overview=r.days.map((d,di)=>
 //   <div class="ov-chain">${overview}</div></div>
 ```
 
-## Scroll polish
+## Render reliability & printability
 
-Wrap sections in `.reveal` and fade/translate them in with an IntersectionObserver
-(`threshold:.1`, add class `in`). Keep it subtle.
+Keep all sections immediately visible (`opacity: 1`). Avoid `.reveal { opacity: 0 }`
+scroll-hiding patterns that leave blank panels during fast scrolling, full-page
+captures, or `window.print()` PDF exports.
 
 ## Images
 
-Generate one representative image per route + one hero using whatever
-image-generation tool your environment provides (e.g. a `generate_pictures` /
-text-to-image tool). Prompt for the signature view of each destination in the
-right season (e.g. 秋季 Moraine Lake, Hobbiton). If no image generator is
-available, source a relevant openly-licensed photo instead — but never ship
-empty image slots.
+Generate destination & dish images with whatever image-generation tool the host
+provides when available. If no image generator is available, author a local SVG
+for the route map (`assets/roadmap.svg`) and omit unverified photos rather than
+embedding mismatched stock photos.
 
 **Critical: never embed the raw returned URL.** Image generators and internal
 tools hand back *signed, expiring, region-locked* URLs (anything with
@@ -775,7 +769,6 @@ files manually:
 ```bash
 # Must return ZERO matches. Any hit means the page will break for someone.
 grep -Eo 'https?://[^"'"'"' )]+' <work_dir>/index.html <work_dir>/data.js \
-  | grep -Ev '^https?://[^/]*surge\.sh' \
   | grep -Ei 'x-orig-expires|x-orig-sign|-img-sign-|lk3s=|Expires=|Signature=|X-Amz-|byteintl\.net|bytedance\.net|fonts\.googleapis|fonts\.gstatic'
 ```
 
@@ -791,12 +784,12 @@ render itself.
    (or fails loudly). If you instead hand-authored a single HTML with remote image
    URLs, run `scripts/localize_assets.py` to download+rewrite+audit it first.
 2. The shipped artifact is the **whole working directory** (`index.html` +
-   `data.js` + the `assets/` folder) — deploy it together (e.g. surge deploys the
-   folder) so `assets/` travels with the page and the browser can lazy-load and
-   cache images. Only if a hand-off truly needs one file, build with `--inline` to
-   also emit `atlas_standalone.html` (base64, slower first paint).
-3. Share it via your environment's file-upload/deploy tool and give the user the
-   link.
+   `data.js` + the `assets/` folder) — deploy it together (e.g. via
+   `netlify-deploy` for mainland-China-friendly sharing) so `assets/` travels with
+   the page and the browser can lazy-load and cache images. Only if a hand-off
+   truly needs one offline file, build with `--inline` to emit
+   `atlas_standalone.html`.
+3. Share the local path or deployed URL with the user.
 4. **Multi-route pages only:** close with a compact **verdict table**: route →
    budget range → feasibility → recommendation rank. State the No.1 pick and why in
    one line. Keep budget busters in the report but labeled, with a cost-cut lever.

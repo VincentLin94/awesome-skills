@@ -1,26 +1,23 @@
 ---
 name: roadtrip
 description: >-
-  Build a high-quality, interactive self-drive (租车自驾) travel route plan and
-  deliver it as a polished interactive HTML "travel map". Use this whenever the
-  user asks to plan, research, compare, or remake a trip / road trip / 旅行路线 /
-  自驾路线 / 旅游攻略 / travel itinerary, especially when they care about real
-  traveler experiences over ads, want multiple route options compared, a budget
-  breakdown, or a visual/interactive deliverable. Prioritizes authentic social
-  sources (小红书/微博/微信公众号/Reddit/Twitter via Sensight) over ad-polluted
-  web search, treats rental-car self-drive as a first-class planning axis,
-  produces a per-route cost estimate, and renders an interactive map report via
-  the frontend-design skill. Trigger even if the user doesn't say "HTML" — any
-  request to "plan a trip / 规划路线 / 重制路线 / 帮我选几条路线" qualifies.
+  Build a research-backed, interactive HTML travel atlas for road trips, trekking,
+  public-transit, or hybrid itineraries. Use this whenever the user asks to plan,
+  research, compare, or deep-dive a trip / road trip / 旅行路线 / 自驾路线 / 徒步攻略 /
+  旅游攻略 / travel itinerary — especially when they care about real traveler
+  experiences, recent policy/road checks, honest budget breakdowns, and a
+  shareable visual deliverable. Adapts logistics to the trip's real travel mode
+  (self-drive, trekking, public-transit, or hybrid), ships a reusable render
+  engine (assets/engine/index.html + data.js + local assets/), and pairs cleanly
+  with netlify-deploy when an online shareable URL is requested.
 ---
 
-# Roadtrip — Interactive Self-Drive Travel Atlas
+# Roadtrip — Interactive Travel Atlas
 
 This skill turns a travel-planning request into a research-backed, **interactive
-HTML travel map** centered on **rental-car self-drive**. It exists because good
-trip plans depend on two things that are easy to get wrong: (1) sourcing from
-real travelers instead of SEO/ad content, and (2) being honest about money and
-driving logistics. The workflow below bakes both in.
+HTML travel atlas**. Good trip plans fail in two predictable ways: relying on
+SEO/ad copy instead of real traveler & official-notice checks, and being vague
+about money, transit, or safety boundaries. The workflow below bakes both in.
 
 The job has three phases. Do them in order — don't jump to building the page
 before parameters are locked and research is gathered, or the deliverable will
@@ -49,12 +46,16 @@ budget or dates wastes a full research+build cycle.
 | **Travelers** | Per-person vs total cost; car size; pace | Ask: how many people |
 | **Origin** | Long-haul flight cost & routing is a big budget line | Ask: departure city |
 | **Region / hemisphere preference** | Narrows candidate routes | Ask, or offer N/S hemisphere split |
+| **Travel mode (`mode`)** | Determines whether to plan rental-car driving vs. shuttle/transit/trekking logistics | Infer from request/destination (`self-drive`, `trekking`, `public-transit`, `hybrid`); never force a rental car onto car-restricted destinations |
 
 ### Strong defaults (apply unless the user overrides)
 
-- **Self-drive is the default mode.** Assume the user rents a car and drives.
-  Every route must be evaluated for drivability (路况, 左舵/右舵, 里程, 停车,
-  加油/充电). This is a core axis, not a footnote.
+- **Match `mode` to the trip, not habit.** Use `self-drive` when the user asks
+  for road trips/自驾 or when the region genuinely favors driving; switch to
+  `trekking`, `public-transit`, or `hybrid` when private vehicles are restricted
+  (e.g. car-free valleys/parks), high-altitude fatigue makes driving unwise, or
+  shuttle/rail is strictly cheaper and cleaner. Never force a parked rental car
+  onto a trekking itinerary just to fill a drive card.
 - **Budget excludes dining** unless stated otherwise — confirm what's in/out.
 - **Real-traveler sourcing over ads** — see Phase 2.
 - **"At least 5 mature routes"** when the user asks for options, unless they
@@ -92,8 +93,15 @@ What you must come out of Phase 2 with, **per route**:
 1. **Authentic experience signal** — what real travelers actually say (highlights,
    complaints, "避坑" warnings). Keep 1–3 short real quotes per route with platform
    attribution (小红书/微博/etc.) for the deliverable.
-2. **Self-drive specifics** — total drive distance, suggested vehicle, road
-   difficulty, 左舵/右舵, parking/fuel/charging notes, any permits.
+2. **Mode-matched logistics & latest notices** —
+   - For `self-drive` / `hybrid`: total drive distance, suggested vehicle, road
+     difficulty, 左舵/右舵, parking/fuel/charging notes, permits.
+   - For `trekking` / `public-transit` / `hybrid`: intercity + local shuttle
+     connections, elevation gain/altitude hazards, current open/closed or
+     restricted zones, daily reservation/entry caps, and bailout/retreat rules.
+   - Always verify the **latest official announcements** (road openings, closures,
+     entry reservation caps, restricted/forbidden areas) dated up to the current
+     season — never rely solely on outdated blog posts.
 3. **Cost breakdown** — airfare, rental car, fuel, lodging, tickets, visa/insurance.
    Enough to total a **per-route, all-travelers estimate** and grade it against
    the budget (达成 / 偏紧 / 超预算 + how to cut cost).
@@ -114,20 +122,14 @@ keeps bulky intermediate output out of the main thread. See the subskill file.
 
 ## Phase 3 — Build the interactive deliverable
 
-If a **frontend-design** skill is available, invoke it to render the report — it
-carries a design system and quality bar. If not, follow the design tokens and
-component specs in `references/output-spec.md` directly. Either way, don't hand
-the user "大量文字描述"; the deliverable is a **图文并茂、交互清晰的旅行地图**.
+### Start from the bundled render engine, then customize only when needed
 
-### Build it as a render engine, not one giant hand-written file
-
-Author the page as a small **render engine**: an `index.html` (inline CSS + JS,
-the components and design system) that consumes a separate **`data.js`** holding
-all the trip content (`TRIP` meta + a `ROUTES` array). The JS renders each route
-by `.map()`-ing over `ROUTES` into the DOM. This is what keeps the deliverable
-maintainable — content edits touch only `data.js`, never the markup — and it is
-the pipeline `scripts/build_standalone.py` expects. See "Render-engine pipeline"
-in `references/output-spec.md` for the `data.js` schema and the field contract.
+Copy **`assets/engine/index.html`** from this skill into `<work_dir>/index.html`
+and author **`<work_dir>/data.js`** (`TRIP` meta + `ROUTES` array) against the
+field contract in `references/output-spec.md`. Do **not** waste time rewriting
+1,500 lines of HTML/CSS/JS from scratch unless the user asks for a bespoke visual
+redesign (in which case pair with `awesome-design` or `frontend-design` while
+preserving the `data.js` contract).
 
 When the trip content is ready, run the bundled build to optimize and verify the
 deploy directory:
@@ -136,17 +138,13 @@ deploy directory:
 python3 scripts/build_standalone.py <work_dir>
 ```
 
-It (1) converts every `assets/*.jpeg|*.jpg` to **WebP** and downscales it
-(day/hero ≤1080px @ q78, food thumbs 480px @ q72 — roughly halving image bytes),
-rewriting the refs in data.js + index.html; (2) **verifies** every referenced
-asset exists and that zero forbidden/expiring URLs remain (hard-fails otherwise);
-and (3) reports the directory deploy-ready. **The deploy artifact is the whole
-working directory** (`index.html` + `data.js` + `assets/`) — ship it together so
-`assets/` travels with the page; the browser loads a tiny HTML shell, preloads the
-hero, and lazy-loads the rest on scroll (first paint ~1s instead of >10s for a
-base64 single file). A single self-contained file is an opt-in fallback
-(`--inline`, slower first paint) for the rare one-file hand-off. Read the script's
-pipeline notes in `references/output-spec.md` before first use.
+It (1) converts `assets/*.jpeg|*.jpg` to downscaled **WebP** using Pillow (or
+automatically falling back to `magick` / `cwebp`) and rewrites refs in `data.js`
++ `index.html`; (2) **verifies** every referenced asset exists on disk and that
+zero forbidden/expiring URLs remain (hard-fails otherwise); and (3) reports the
+directory deploy-ready. **The deploy artifact is the whole working directory**
+(`index.html` + `data.js` + `assets/`); use `--inline` only when a single-file
+hand-off is strictly required.
 
 Follow `references/output-spec.md` for the exact structure, the interactive
 components that are mandatory, and the design tokens
@@ -169,14 +167,12 @@ south=spring teal). Key requirements to honor:
   captions, modal text, verdicts. It is a hard quality-bar item, not a nice-to-have.
 - **A hand-drawn full-route overview map is a CORE component of every guide** —
   right after the hero, before the day-card deck. It is one complete illustrated map
-  of the whole route (all stops labelled, an arrowed/dashed track showing direction
-  and order, a compass rose and a route banner), in a **medieval & rustic /
-  乡村羊皮纸 hand-drawn style** that matches the parchment field-journal aesthetic —
-  NOT a text list of legs (that duplicates the day cards below). Generate it via
-  nanodraw, localize it to `assets/roadmap.jpeg`, store it as `mapImage` in the
-  route object, and render it framed. If you add a caption, it must add substance
-  (the season window, why the loop runs this direction) — never describe the image
-  itself. See "Full-route overview map" (§roadmap) in `references/output-spec.md`.
+  of the whole route (all stops & POIs labelled, directional tracks distinguishing
+  transit/hiking/forbidden zones, compass rose), in a warm parchment hand-drawn
+  style — NOT a text list of legs. Generate via the host's image generator when
+  available, OR author a crisp local hand-drawn SVG at `assets/roadmap.svg` when
+  no image generator is available (often sharper and more accurate for Chinese POI
+  labels). Store as `mapImage` in `data.js`.
 - **Itinerary as a swipeable day-card deck**, NOT a connected node/dot map. Each
   day is a horizontally swipeable card that fuses 路线 / 路况 / 预估距离 / 驾车时间
   plus a generated destination scenery image. The old clickable SVG node map is
@@ -184,13 +180,11 @@ south=spring teal). Key requirements to honor:
   prev-next click = exactly one card** (full-deck-width cards that snap, so a card
   can never be truncated at the viewport edge). Split a 13-day trip into 13
   single-day cards (`DAY 1` … `DAY 13`), never a `DAY 6–7` range.
-- **Load fast on an image-heavy page.** Keep images as external `assets/` refs
-  (not base64), `loading="lazy"` on every below-the-fold image (day/food/modal),
-  and preload the hero — the LCP element — with `<link rel="preload" as="image"
-  href="assets/hero.webp" fetchpriority="high">` in `<head>` (do NOT lazy-load the
-  hero). The build converts images to WebP + downscales them. Together these take
-  first paint from >10s to ~1s. See "Load-speed markup the engine MUST carry" in
-  `references/output-spec.md`.
+- **Load fast and never render blank blocks.** Keep images as external `assets/`
+  refs, preload `assets/hero.webp` statically in `<head>` when a hero image is
+  used, lazy-load off-screen images (`loading="lazy"`), and **never hide sections
+  behind `opacity: 0` scroll-reveal or delay-draw the budget donut only on scroll**
+  (causes blank boxes and grey rings in screenshots, fast scrolling, and PDF print).
 - **Multi-plan output gets a sticky top route-nav.** When the deliverable carries
   ≥2 routes (the usual "give me options" case), pin a fixed/sticky top menu of the
   route titles so the user can jump between routes on a long page; it auto-hides
@@ -203,9 +197,15 @@ south=spring teal). Key requirements to honor:
   single-route guide must NOT carry a final recommendation/No.1 ranking at its foot:
   the traveler has already picked this route, so a ranking is redundant filler.
   See "Single-plan detailed page" (§single-plan) in `references/output-spec.md`.
-- **Each day's header image is the unique signature view of THAT day's
-  destination** — never reuse one image across days. Generate one image per day
-  segment and name them `<route>_d<n>.jpeg`; the build verifies no duplicates.
+- **Honest visual policy — no mismatched stock photos, ever.**
+  - When an image generator (`imagegen` / `nanodraw` / host native tool) is
+    available, generate unique per-day scenery (`<route>_d<n>.jpeg`) and authentic
+    dish photos (`<route>_food<n>.jpeg`).
+  - When no image generator is available, **do NOT scrape generic or mismatched
+    stock photos** (e.g. substituting Cantonese hotpot for Tibetan yak hotpot or
+    raw muddy mushrooms for soup) just to fill a slot. Omit `d.img` / `f.file` and
+    let `assets/engine/index.html` render clean typographic day & dish cards — or
+    use strictly verified local photos/SVGs that genuinely match the subject.
 - **Every named spot is click-to-expand**: each 景点 on a day-card opens a modal
   ("field note") organized as 由来 → 看点价值 → 游客评价 (+ optional practical
   line), filled with real, sourced Phase-2 research. Don't crowd the card — depth
@@ -217,17 +217,14 @@ south=spring teal). Key requirements to honor:
   branding line (e.g. an "Atlas Field Notes / 探险地图手记" eyebrow) — that naming
   is retired; `Vincent's Roadtrip` is the only overline.
 - **Destination overview is a THREE-card cluster — 人文 / 美食 / 预算明细 — with
-  the budget donut as the 预算 card.** Do NOT add a 风景/scenery card here: the
-  swipeable day-cards above already carry the scenery at length, so a scenery card
-  in the tail is redundant. The 美食 card enumerates the route's signature dishes
-  and **every dish must show a photo** (a small generated food image), not just
-  text. Lay the three cards out via frontend-design as one cohesive group.
+  the budget donut as the 预算 card.** Do NOT add a 风景/scenery card here. The 美食
+  card enumerates ~4–6 signature dishes with location/price/why; show verified or
+  generated dish photos when available, or clean typographic dish tiles when no
+  authentic photo/generator is available.
 - **Fixed footer signature**, rendered verbatim: `Powered by Vincent's Roadtrip`.
 - **Size type for a 1080p (1920×1080) desktop viewport** — generous, readable
   fonts (root ≥17px, body ≈19px, no visible text below 15px). Earlier outputs
   were too small; do not shrink text to fit.
-
-Generate real destination images via nanodraw — never ship empty image slots.
 
 **Every resource in the HTML must be non-expiring and globally reachable.** Image
 generators and internal tools return *signed, expiring, region-locked* URLs
@@ -240,11 +237,11 @@ HTML with remote image URLs, `scripts/localize_assets.py` downloads + rewrites +
 audits that. See "Render-engine pipeline", "Resource portability" and
 "Pre-delivery resource audit" in `references/output-spec.md`.
 
-After writing the HTML (and its `assets/` folder) to the working directory and
-passing the resource audit, **share it** — upload/deploy it with whatever
-file-sharing tool your environment provides (e.g. an `upload_file` tool; for a
-static site deploy the **whole directory** so `assets/` travels with the page) and
-give the user the link. For a **multi-route** compare page, also give a concise
+After passing `scripts/build_standalone.py <work_dir>`, **deliver the directory**
+(`index.html` + `data.js` + `assets/`). When the user wants a shareable online URL
+(especially reachable in mainland China), chain directly with **`netlify-deploy`**
+on the whole `<work_dir>` directory (or use `--inline` only when a single offline
+HTML file is explicitly requested). For a **multi-route** compare page, also give a concise
 verdict table (route → budget → feasibility → recommendation rank). For a
 **single-route** deep-dive, skip the ranking — deliver only that one route's
 honest budget verdict inline. Conclusions come *after* the file is built and
@@ -264,18 +261,22 @@ uploaded, not interleaved with tool calls.
   map of the whole route in the medieval & rustic 羊皮纸 style, placed right after
   the hero, with every stop labelled and a directional track. Not a text list of
   legs (that duplicates the day cards).
-- Self-drive is visible on every route (a drive card, not a sentence).
+- Logistics match the trip's real `mode`: `self-drive`/`hybrid` shows a full drive
+  card; `trekking`/`public-transit` shows real intercity/shuttle connections,
+  open/closed or forbidden-zone fact checks, and safety/retreat boundaries — never
+  forcing an unnecessary rental car.
 - Real social quotes are present and attributed — not paraphrased marketing.
 - The itinerary is a **swipeable day-card deck** (each card carries 路线/路况/
-  预估距离/驾车时间 + a **unique** per-day scenery image, no repeats) and the
+  距离爬升/耗时 + unique per-day photo when generated/verified, never duplicated) and the
   destination overview tail is a **three-card cluster — 人文 / 美食 / 预算明细**
-  (no redundant 风景 card; the days already cover scenery), with the budget donut
-  as the 预算 card and **every 美食 dish showing a photo** — interactive and
-  image-led, not a static picture or a deprecated node/dot map.
+  (no redundant 风景 card), with an immediately visible SVG budget donut and
+  authentic dish cards (real/generated photos or clean typographic tiles — zero
+  mismatched stock photos).
 - Type is sized for a 1080p desktop viewport — comfortably readable, nothing tiny.
 - The footer carries the verbatim signature `Powered by Vincent's Roadtrip` and no
   retired "Atlas Field Notes / 探险地图手记" branding line anywhere on the page.
-- Images are present and relevant.
+- No blank sections, unrendered grey donuts, or broken/mismatched images on first
+  load, scroll, screenshot, or print.
 - **Every resource is non-expiring and globally reachable** — built via
   `scripts/build_standalone.py`, which optimizes images to local WebP `assets/` refs
   and fails unless zero signed/expiring/region-locked URLs remain. The directory is
